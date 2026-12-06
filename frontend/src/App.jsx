@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import './App.css'
 
@@ -82,19 +82,6 @@ function App() {
 
   const chatEndRef = useRef(null)
 
-  // -----------------------------
-  // CHECK AUTH ON START
-  // -----------------------------
-
-  useEffect(() => {
-    const token = localStorage.getItem('access_token')
-
-    if (!token) {
-      return
-    }
-
-    loadCurrentUser()
-  }, [])
 
   // -----------------------------
   // SCROLL CHAT
@@ -114,7 +101,7 @@ function App() {
   // LOAD LEARNING PREFERENCES
   // -----------------------------
 
-  const loadUserPreferences = async () => {
+  const loadUserPreferences = useCallback(async () => {
     setPreferencesLoading(true)
     setPreferencesMessage('')
 
@@ -130,28 +117,13 @@ function App() {
     } finally {
       setPreferencesLoading(false)
     }
-  }
-  const loadCurrentUser = async () => {
-    try {
-      const currentUser = await getCurrentUser()
-
-      setUser(currentUser)
-
-      // Login ke baad saved learning preferences load karo.
-      await loadUserPreferences()
-
-      await loadDashboardData()
-    } catch (error) {
-      localStorage.removeItem('access_token')
-      setUser(null)
-    }
-  }
+  }, [])
 
   // -----------------------------
   // LOAD DASHBOARD DATA
   // -----------------------------
 
-  const loadDashboardData = async () => {
+  const loadDashboardData = useCallback(async () => {
     try {
       const subjectData = await getSubjects()
       const documentData = await getDocuments()
@@ -161,7 +133,37 @@ function App() {
     } catch (error) {
       console.error('Dashboard loading failed:', error)
     }
-  }
+  }, [])
+
+  // -----------------------------
+  // LOAD CURRENT USER
+  // -----------------------------
+
+  const loadCurrentUser = useCallback(async () => {
+    try {
+      const currentUser = await getCurrentUser()
+
+      setUser(currentUser)
+
+      // Login ke baad saved learning preferences load karo.
+      await loadUserPreferences()
+      await loadDashboardData()
+    } catch {
+      localStorage.removeItem('access_token')
+      setUser(null)
+    }
+  }, [loadUserPreferences, loadDashboardData])
+
+  // -----------------------------
+  // CHECK AUTH ON START
+  // -----------------------------
+
+  useEffect(() => {
+    const token = localStorage.getItem('access_token')
+    if (!token) return
+
+    loadCurrentUser()
+  }, [loadCurrentUser])
 
   // -----------------------------
   // LOGIN
@@ -1097,7 +1099,7 @@ function App() {
                 <div className="text-center max-w-lg">
 
                   <div className="text-5xl mb-4">
-                    <svg className="ui-feature-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8m-7.2 7.2-2.8 2.8"/></svg> 
+                    <svg className="ui-feature-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8m-7.2 7.2-2.8 2.8"/></svg> 
                   </div>
 
                   <h3 className="text-xl font-bold text-slate-700">

@@ -162,8 +162,50 @@ function App() {
     const token = localStorage.getItem('access_token')
     if (!token) return
 
-    loadCurrentUser()
-  }, [loadCurrentUser])
+    let cancelled = false
+
+    getCurrentUser()
+      .then(async (currentUser) => {
+        if (cancelled) return
+
+        setUser(currentUser)
+
+        try {
+          const preferenceData = await getPreferences()
+          if (!cancelled) setPreferences(preferenceData)
+        } catch (error) {
+          console.error('Could not load preferences:', error)
+          if (!cancelled) {
+            setPreferencesMessage(
+              error.response?.data?.detail ||
+              'Could not load learning preferences.'
+            )
+          }
+        }
+
+        try {
+          const [subjectData, documentData] = await Promise.all([
+            getSubjects(),
+            getDocuments(),
+          ])
+
+          if (!cancelled) {
+            setSubjects(subjectData)
+            setDocuments(documentData)
+          }
+        } catch (error) {
+          console.error('Dashboard loading failed:', error)
+        }
+      })
+      .catch(() => {
+        localStorage.removeItem('access_token')
+        if (!cancelled) setUser(null)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // -----------------------------
   // LOGIN

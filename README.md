@@ -325,3 +325,9 @@ Potential next steps include richer evaluation of retrieval quality, automated t
 ---
 
 Built as an ongoing exploration of practical RAG systems, backend engineering, and personalized AI learning experiences.
+
+## Automated checks
+
+GitHub Actions validates the backend Python syntax and runs the frontend ESLint and Vite production build on pushes and pull requests to `main`.
+
+The workflow does not claim end-to-end integration coverage for PostgreSQL, ChromaDB, Ollama, PDF/PPTX ingestion, or live model inference. Those components require configured services, documents, and a locally available LLM runtime.

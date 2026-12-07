@@ -304,12 +304,12 @@ Open `/docs` while the backend is running for the exact request schemas and endp
 
 ## Important implementation notes
 
-- Uploaded documents are currently restricted to **PDF and PPTX**.
+- Uploaded documents are restricted to **PDF and PPTX**, checked against their file signatures, and limited to 25 MiB per file.
 - The current extraction code reads document text; it does not implement OCR for scanned PDFs or extract text embedded only in images.
 - Document chunks carry metadata including user ID, document ID, filename, and optional subject/topic IDs.
 - The RAG prompt instructs the model to use retrieved study material as the primary factual source and to acknowledge when the retrieved material is insufficient.
 - Saved preferences and instructions for an individual question are handled separately by the preference-merge logic.
-- The application is configured for local development. Review authentication, file validation/limits, error handling, deployment configuration, and data protection before exposing an instance publicly.
+- The application is configured for local development. Review authentication, error handling, deployment configuration, and data protection before exposing an instance publicly.
 
 ## Current scope and limitations
 
@@ -328,6 +328,6 @@ Built as an ongoing exploration of practical RAG systems, backend engineering, a
 
 ## Automated checks
 
-GitHub Actions validates the backend Python syntax and runs the frontend ESLint and Vite production build on pushes and pull requests to `main`.
+GitHub Actions compiles backend Python files, runs isolated tests for document-upload validation, chunking, and request-scoped preference behavior, and runs the frontend ESLint and Vite production build on pushes and pull requests to `main`.
 
-The workflow does not claim end-to-end integration coverage for PostgreSQL, ChromaDB, Ollama, PDF/PPTX ingestion, or live model inference. Those components require configured services, documents, and a locally available LLM runtime.
+The workflow does not claim end-to-end integration coverage for PostgreSQL, ChromaDB, Ollama, complete PDF/PPTX ingestion, or live model inference. Those components require configured services, documents, and a locally available LLM runtime.

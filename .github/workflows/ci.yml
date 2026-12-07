@@ -20,6 +20,10 @@ jobs:
           python-version: "3.11"
       - name: Compile backend Python files
         run: python -m compileall -q backend scripts
+      - name: Install focused backend test dependencies
+        run: python -m pip install --upgrade pytest fastapi sqlalchemy
+      - name: Run isolated backend service tests
+        run: python -m pytest -q tests/test_services.py
 
   frontend-checks:
     runs-on: ubuntu-latest

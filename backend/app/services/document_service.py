@@ -9,54 +9,55 @@ from backend.app.models.document import Document
 
 # Directory where uploaded study materials will be stored.
 UPLOAD_DIR = Path("data/uploads")
-
-# Create the directory automatically if it does not exist.
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-
-# File types currently supported by the application.
-ALLOWED_EXTENSIONS = {
-    ".pdf",
-    ".pptx",
-}
+# Accept only bounded, recognizable PDF/PPTX uploads.
+ALLOWED_EXTENSIONS = {".pdf", ".pptx"}
+MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024
 
 
 def save_uploaded_file(file: UploadFile) -> tuple[str, str]:
-    """
-    Save an uploaded PDF or PPTX file to the uploads directory.
-
-    A unique ID is added to the stored filename so that
-    two users uploading files with the same original name
-    do not overwrite each other.
-
-    Returns:
-        tuple[str, str]:
-            - stored filename
-            - original filename
-    """
-
-    # Get the original filename supplied by the client.
-    original_filename = file.filename or ""
-
-    # Extract the file extension.
+    """Validate and store an uploaded PDF/PPTX under a generated filename."""
+    raw_filename = file.filename or ""
+    # Treat both slash styles as path separators; never retain a client path.
+    original_filename = raw_filename.replace("\\", "/").rsplit("/", 1)[-1].strip()
     extension = Path(original_filename).suffix.lower()
 
-    # Validate the file type.
     if extension not in ALLOWED_EXTENSIONS:
         raise ValueError(
             "Unsupported file type. Only PDF and PPTX files are allowed."
         )
 
-    # Generate a unique filename for storage.
+    # Extension and client-provided MIME type are not sufficient validation.
+    file.file.seek(0)
+    signature = file.file.read(8)
+    file.file.seek(0)
+
+    if extension == ".pdf" and not signature.startswith(b"%PDF-"):
+        raise ValueError("Uploaded file content does not match its .pdf extension.")
+    if extension == ".pptx" and not signature.startswith(b"PK\\x03\\x04"):
+        raise ValueError("Uploaded file content does not match its .pptx extension.")
+
     stored_filename = f"{uuid4().hex}{extension}"
-
-    # Build the complete storage path.
     file_path = UPLOAD_DIR / stored_filename
+    total_bytes = 0
 
-    # Write the uploaded file to disk.
-    with file_path.open("wb") as buffer:
-        while chunk := file.file.read(1024 * 1024):
-            buffer.write(chunk)
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        with file_path.open("wb") as buffer:
+            while chunk := file.file.read(1024 * 1024):
+                total_bytes += len(chunk)
+                if total_bytes > MAX_UPLOAD_SIZE_BYTES:
+                    raise ValueError(
+                        f"Uploaded file exceeds the {MAX_UPLOAD_SIZE_BYTES}-byte limit."
+                    )
+                buffer.write(chunk)
+
+        if total_bytes == 0:
+            raise ValueError("Uploaded file is empty.")
+    except Exception:
+        file_path.unlink(missing_ok=True)
+        raise
 
     return stored_filename, original_filename
 
@@ -65,20 +66,11 @@ def get_user_documents(
     db: Session,
     user_id: int
 ) -> list[Document]:
-    """
-    Return all documents belonging to a specific user.
-
-    Documents are returned with the newest uploads first.
-    """
-
+    """Return all documents belonging to a specific user, newest first."""
     return (
         db.query(Document)
-        .filter(
-            Document.user_id == user_id
-        )
-        .order_by(
-            Document.uploaded_at.desc()
-        )
+        .filter(Document.user_id == user_id)
+        .order_by(Document.uploaded_at.desc())
         .all()
     )
 
@@ -88,11 +80,7 @@ def get_user_document(
     document_id: int,
     user_id: int
 ) -> Document | None:
-    """
-    Return a specific document only if it belongs
-    to the authenticated user.
-    """
-
+    """Return a document only when it belongs to the specified user."""
     return (
         db.query(Document)
         .filter(
@@ -107,12 +95,6 @@ def delete_document(
     db: Session,
     document: Document
 ) -> None:
-    """
-    Delete a document record from PostgreSQL.
-
-    Vector database and physical file cleanup
-    will be handled separately.
-    """
-
+    """Delete a document record from PostgreSQL."""
     db.delete(document)
     db.commit()

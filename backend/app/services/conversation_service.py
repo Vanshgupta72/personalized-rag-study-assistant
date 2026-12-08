@@ -4,15 +4,17 @@ from backend.app.models.conversation import Conversation
 from backend.app.models.message import Message
 
 
+# Bound context growth so long-running chats do not create unbounded LLM prompts.
+MAX_HISTORY_MESSAGES = 12
+MAX_HISTORY_MESSAGE_CHARS = 4_000
+
+
 def get_user_conversation(
     db: Session,
     conversation_id: int,
     user_id: int,
 ) -> Conversation | None:
-    """
-    Return a conversation only if it belongs to the
-    authenticated user.
-    """
+    """Return a conversation only if it belongs to the authenticated user."""
 
     return (
         db.query(Conversation)
@@ -29,9 +31,7 @@ def get_conversation_messages(
     conversation_id: int,
     user_id: int,
 ) -> list[dict[str, str]]:
-    """
-    Return conversation messages in chronological order.
-    """
+    """Return a bounded, chronological window of a user's conversation."""
 
     conversation = get_user_conversation(
         db=db,
@@ -42,19 +42,27 @@ def get_conversation_messages(
     if not conversation:
         raise ValueError("Conversation not found.")
 
-    messages = (
+    # Fetch newest messages first in SQL, limiting database work as well as prompt size.
+    newest_messages = (
         db.query(Message)
-        .filter(
-            Message.conversation_id == conversation_id,
-        )
-        .order_by(Message.created_at.asc())
+        .filter(Message.conversation_id == conversation_id)
+        .order_by(Message.created_at.desc(), Message.id.desc())
+        .limit(MAX_HISTORY_MESSAGES)
         .all()
     )
+
+    # Restore chronological order for the LLM conversation context.
+    messages = reversed(newest_messages)
 
     return [
         {
             "role": message.role,
-            "content": message.content,
+            # Keep the most recent part of unusually long messages.
+            "content": (
+                message.content[-MAX_HISTORY_MESSAGE_CHARS:]
+                if len(message.content) > MAX_HISTORY_MESSAGE_CHARS
+                else message.content
+            ),
         }
         for message in messages
     ]
@@ -65,9 +73,7 @@ def create_conversation(
     user_id: int,
     title: str,
 ) -> Conversation:
-    """
-    Create a new conversation for a user.
-    """
+    """Create a new conversation for a user."""
 
     conversation = Conversation(
         user_id=user_id,
@@ -87,9 +93,7 @@ def add_message(
     role: str,
     content: str,
 ) -> Message:
-    """
-    Add a message to an existing conversation.
-    """
+    """Add a message to an existing conversation."""
 
     message = Message(
         conversation_id=conversation_id,

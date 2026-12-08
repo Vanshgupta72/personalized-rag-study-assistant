@@ -1,5 +1,7 @@
 # Personalized RAG-Based Study Assistant
 
+[![CI](https://github.com/Vanshgupta72/personalized-rag-study-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanshgupta72/personalized-rag-study-assistant/actions/workflows/ci.yml)
+
 A full-stack AI study assistant that lets learners upload their own study materials, ask questions grounded in those materials, and receive explanations shaped by their learning preferences.
 
 The project explores **Retrieval-Augmented Generation (RAG) + learner personalization**: retrieved material remains the primary factual source, while saved preferences and request-specific instructions influence how an answer is explained.

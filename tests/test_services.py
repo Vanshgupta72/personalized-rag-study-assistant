@@ -8,7 +8,7 @@ from backend.app.schemas.chat import ChatRequest
 from backend.app.services import document_service
 from backend.app.services.chunking_service import chunk_text
 from backend.app.services.preference_merge_service import merge_preferences
-from backend.app.services.rag_service import _build_rag_prompt
+from backend.app.services.rag_prompt_service import build_rag_prompt
 
 
 def upload_file(name, payload):
@@ -116,7 +116,7 @@ def test_chat_request_normalizes_question_and_accepts_bounded_retrieval():
 
 
 def test_rag_prompt_marks_retrieved_content_and_history_as_untrusted():
-    prompt = _build_rag_prompt(
+    prompt = build_rag_prompt(
         question="Explain the topic",
         retrieved_chunks=[
             {

@@ -18,59 +18,53 @@ from backend.app.models.user import User
 from backend.app.services.jwt_service import decode_access_token
 
 
-# HTTPBearer tells FastAPI that this endpoint expects
-# a Bearer token in the Authorization header.
-security = HTTPBearer()
+# Return a consistent 401 response when credentials are missing or invalid.
+security = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+    db: Session = Depends(get_db),
 ) -> User:
-    """
-    Identify the currently authenticated user.
+    """Resolve and validate the user represented by a bearer JWT."""
 
-    Flow:
-        Authorization header
-            ↓
-        Extract JWT
-            ↓
-        Decode + verify JWT
-            ↓
-        Extract user ID
-            ↓
-        Find user in PostgreSQL
-    """
-
-    token = credentials.credentials
-
-    try:
-        # Decode the JWT and verify its signature and expiration.
-        payload = decode_access_token(token)
-
-        # The 'sub' claim contains the authenticated user's ID.
-        user_id = payload.get("sub")
-
-        if user_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid authentication token"
-            )
-
-    except Exception:
-        # Do not expose internal JWT errors to the client.
+    if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token"
+            detail="Authentication required.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Find the user represented by the token.
-    user = db.query(User).filter(User.id == int(user_id)).first()
+    try:
+        payload = decode_access_token(credentials.credentials)
+        subject = payload.get("sub")
+
+        # Validate the subject before it is used in a database query.
+        user_id = int(subject)
+        if user_id <= 0:
+            raise ValueError("Token subject must be a positive user ID.")
+
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from None
+    except Exception:
+        # Keep signature, expiry, and decoder errors private.
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from None
+
+    user = db.query(User).filter(User.id == user_id).first()
 
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found"
+            detail="Invalid or expired token.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return user

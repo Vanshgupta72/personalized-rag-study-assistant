@@ -1,4 +1,5 @@
 from pathlib import Path
+import logging
 
 from fastapi import (
     APIRouter,
@@ -34,6 +35,8 @@ from backend.app.services.vector_service import (
     delete_document_chunks,
 )
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/documents",
@@ -195,7 +198,10 @@ def upload_document(
         db.commit()
         db.refresh(document)
 
-    except Exception as error:
+    except Exception:
+
+        # Keep detailed failure information in server logs, not API responses.
+        logger.exception("Document processing failed for document_id=%s", document.id)
 
         # Roll back any failed PostgreSQL transaction.
         db.rollback()
@@ -204,10 +210,10 @@ def upload_document(
         try:
             delete_document_chunks(document_id=document.id)
         except Exception as cleanup_error:
-            print(
-                "[DOCUMENT CLEANUP WARNING] "
-                f"ChromaDB cleanup failed for document "
-                f"{document.id}: {cleanup_error}"
+            logger.warning(
+                "ChromaDB cleanup failed for document_id=%s: %s",
+                document.id,
+                cleanup_error,
             )
 
         # Remove the PostgreSQL document record.
@@ -219,10 +225,10 @@ def upload_document(
             db.commit()
         except Exception as cleanup_error:
             db.rollback()
-            print(
-                "[DOCUMENT CLEANUP WARNING] "
-                f"Database cleanup failed for document "
-                f"{document.id}: {cleanup_error}"
+            logger.warning(
+                "Database cleanup failed for document_id=%s: %s",
+                document.id,
+                cleanup_error,
             )
 
         # Remove the uploaded physical file.
@@ -235,15 +241,15 @@ def upload_document(
             if file_path.exists():
                 file_path.unlink()
         except OSError as cleanup_error:
-            print(
-                "[DOCUMENT CLEANUP WARNING] "
-                f"File cleanup failed for {stored_filename}: "
-                f"{cleanup_error}"
+            logger.warning(
+                "File cleanup failed for stored_filename=%s: %s",
+                stored_filename,
+                cleanup_error,
             )
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Document processing failed: {str(error)}",
+            detail="Document processing failed. Please try again later.",
         )
 
     return document

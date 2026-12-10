@@ -61,6 +61,7 @@ Rules:
     import json
 
     answer_parts = []
+    stream_completed = False
 
     try:
         with httpx.stream(
@@ -83,6 +84,7 @@ Rules:
                     answer_parts.append(content)
 
                 if chunk.get("done", False):
+                    stream_completed = True
                     break
 
     except httpx.TimeoutException as exc:
@@ -98,6 +100,9 @@ Rules:
         raise RuntimeError(
             "Could not parse Ollama's streaming response."
         ) from exc
+
+    if not stream_completed:
+        raise RuntimeError("Ollama response stream ended before completion.")
 
     answer = "".join(answer_parts).strip()
 

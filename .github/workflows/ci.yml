@@ -21,9 +21,12 @@ jobs:
       - name: Compile backend Python files
         run: python -m compileall -q backend scripts
       - name: Install focused backend test dependencies
-        run: python -m pip install --upgrade pytest fastapi sqlalchemy
-      - name: Run isolated backend service tests
-        run: python -m pytest -q tests/test_services.py
+        run: python -m pip install --upgrade pytest fastapi sqlalchemy pydantic-settings
+      - name: Run isolated backend service and configuration tests
+        env:
+          DATABASE_URL: sqlite:///./ci-test.db
+          JWT_SECRET: ci-test-secret-that-is-at-least-32-characters-long
+        run: python -m pytest -q tests/test_services.py tests/test_config.py
 
   frontend-checks:
     runs-on: ubuntu-latest

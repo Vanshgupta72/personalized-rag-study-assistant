@@ -1,5 +1,4 @@
-﻿# Pydantic Settings automatically reads configuration
-# values from the .env file.
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,49 +9,40 @@ class Settings(BaseSettings):
     Values are loaded from environment variables and .env.
     """
 
-    # Application information.
     APP_NAME: str = "Personalized RAG Study Assistant"
     ENVIRONMENT: str = "development"
 
-    # PostgreSQL connection URL.
     DATABASE_URL: str
 
-    # Secret key used to sign JWT tokens.
-    JWT_SECRET: str
+    # Require a sufficiently long secret and reject example placeholders.
+    JWT_SECRET: str = Field(min_length=32)
+    JWT_EXPIRE_MINUTES: int = Field(default=60, ge=1, le=1440)
 
-    # JWT access-token lifetime in minutes.
-    JWT_EXPIRE_MINUTES: int = 60
-
-    # Local path where the vector database will be stored.
     VECTOR_DB_PATH: str = "./data/vector_db"
 
-    # -----------------------------
-    # LLM configuration
-    # -----------------------------
-
-    # API key used to authenticate with the LLM provider.
     LLM_API_KEY: str = ""
-
-    # API endpoint used for LLM text generation.
     LLM_API_URL: str = "https://api.openai.com/v1/responses"
-
-    # Model used for generating RAG answers.
     LLM_MODEL: str = "gpt-5.6-luna"
 
-    # -----------------------------
-    # Local Ollama configuration
-    # -----------------------------
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "qwen2.5:1.5b-instruct"
     OLLAMA_TIMEOUT: float = 180.0
 
-    # Tell Pydantic to load values from .env.
+    @field_validator("JWT_SECRET")
+    @classmethod
+    def validate_jwt_secret(cls, value: str) -> str:
+        # Remove accidental surrounding whitespace before signing tokens.
+        value = value.strip()
+        if len(value) < 32:
+            raise ValueError("JWT_SECRET must contain at least 32 non-whitespace characters.")
+        if value.lower().startswith(("change-this", "replace-with", "your-secret")):
+            raise ValueError("JWT_SECRET is still an example placeholder; generate a unique secret.")
+        return value
+
     model_config = SettingsConfigDict(
         env_file=".env",
-        extra="ignore"
+        extra="ignore",
     )
 
 
-# Create one settings object that can be imported
-# throughout the application.
 settings = Settings()

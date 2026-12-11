@@ -5,7 +5,8 @@ from backend.app.services.auth_dependency import get_current_user
 # and injecting dependencies.
 from fastapi import APIRouter, Depends, HTTPException, status
 
-# SQLAlchemy database session.
+# SQLAlchemy database session and race-safe uniqueness handling.
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 # Database session dependency.
@@ -31,7 +32,6 @@ from backend.app.services.auth_service import verify_password
 from backend.app.services.jwt_service import create_access_token
 
 
-# Router for authentication-related endpoints.
 router = APIRouter(
     prefix="/auth",
     tags=["Authentication"]
@@ -47,13 +47,8 @@ def register(
     user_data: UserCreate,
     db: Session = Depends(get_db)
 ):
-    """
-    Register a new user.
+    """Register a user after validating input and hashing the password."""
 
-    The password is hashed before it reaches the database.
-    """
-
-    # Check whether the email is already registered.
     existing_user = get_user_by_email(db, user_data.email)
 
     if existing_user:
@@ -62,8 +57,16 @@ def register(
             detail="Email already registered"
         )
 
-    # Create the new user.
-    user = create_user(db, user_data)
+    try:
+        # The database unique constraint is the final authority under races.
+        user = create_user(db, user_data)
+    except IntegrityError:
+        # Two simultaneous registrations can both pass the pre-check.
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already registered"
+        ) from None
 
     return user
 
@@ -73,15 +76,11 @@ def login(
     user_data: UserLogin,
     db: Session = Depends(get_db)
 ):
-    """
-    Authenticate an existing user and return a JWT access token.
-    """
+    """Authenticate an existing account and return a JWT access token."""
 
-    # Find the account using the supplied email.
     user = get_user_by_email(db, user_data.email)
 
-    # Don't reveal whether the email exists.
-    # Use the same authentication error for invalid credentials.
+    # Keep the response identical for unknown email and incorrect password.
     if not user or not verify_password(
         user_data.password,
         user.password_hash
@@ -91,7 +90,6 @@ def login(
             detail="Invalid email or password"
         )
 
-    # Generate a token containing the authenticated user's ID.
     access_token = create_access_token(user.id)
 
     return {
@@ -99,14 +97,11 @@ def login(
         "token_type": "bearer"
     }
 
+
 @router.get("/me", response_model=UserResponse)
 def get_me(
     current_user = Depends(get_current_user)
 ):
-    """
-    Return the profile of the currently authenticated user.
-
-    This endpoint is protected by JWT authentication.
-    """
+    """Return the profile of the currently authenticated user."""
 
     return current_user

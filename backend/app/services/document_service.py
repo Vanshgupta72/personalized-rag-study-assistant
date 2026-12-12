@@ -35,7 +35,7 @@ def save_uploaded_file(file: UploadFile) -> tuple[str, str]:
 
     if extension == ".pdf" and not signature.startswith(b"%PDF-"):
         raise ValueError("Uploaded file content does not match its .pdf extension.")
-    if extension == ".pptx" and not signature.startswith(b"PK\\x03\\x04"):
+    if extension == ".pptx" and not signature.startswith(b"PK\x03\x04"):
         raise ValueError("Uploaded file content does not match its .pptx extension.")
 
     stored_filename = f"{uuid4().hex}{extension}"

@@ -214,3 +214,25 @@ def test_conversation_history_truncates_oversized_message(monkeypatch):
     )
 
     assert len(result[0]["content"]) == conversation_service.MAX_HISTORY_MESSAGE_CHARS
+
+
+def test_upload_accepts_pptx_with_real_zip_signature(tmp_path, monkeypatch):
+    monkeypatch.setattr(document_service, "UPLOAD_DIR", tmp_path)
+    # A PPTX is an Open Packaging Convention ZIP container.
+    payload = b"PK\\x03\\x04" + b"minimal test archive bytes"
+    stored_name, original_name = document_service.save_uploaded_file(
+        upload_file("lecture.pptx", payload)
+    )
+    assert stored_name.endswith(".pptx")
+    assert original_name == "lecture.pptx"
+    assert (tmp_path / stored_name).read_bytes() == payload
+
+
+def test_upload_strips_client_supplied_path_from_filename(tmp_path, monkeypatch):
+    monkeypatch.setattr(document_service, "UPLOAD_DIR", tmp_path)
+    stored_name, original_name = document_service.save_uploaded_file(
+        upload_file(r"C:\\Users\\student\\notes.pdf", b"%PDF-1.7 sample")
+    )
+    assert original_name == "notes.pdf"
+    assert (tmp_path / stored_name).is_file()
+    assert len(list(tmp_path.iterdir())) == 1

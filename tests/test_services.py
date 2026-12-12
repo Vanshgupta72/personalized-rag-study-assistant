@@ -219,7 +219,7 @@ def test_conversation_history_truncates_oversized_message(monkeypatch):
 def test_upload_accepts_pptx_with_real_zip_signature(tmp_path, monkeypatch):
     monkeypatch.setattr(document_service, "UPLOAD_DIR", tmp_path)
     # A PPTX is an Open Packaging Convention ZIP container.
-    payload = b"PK\\x03\\x04" + b"minimal test archive bytes"
+    payload = b"PK\x03\x04" + b"minimal test archive bytes"
     stored_name, original_name = document_service.save_uploaded_file(
         upload_file("lecture.pptx", payload)
     )
